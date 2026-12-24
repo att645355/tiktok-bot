@@ -285,8 +285,6 @@ def send_video(chat_id, video_id):
             "chat_id": chat_id,
             "caption": caption_for(info),
             "duration": duration or None,
-            "width": width or None,
-            "height": height or None,
             "supports_streaming": "true",
         },
         "video",
@@ -313,6 +311,8 @@ def send_audio(chat_id, video_id):
     raw = download(source, WORK / ("%s_src.mp4" % video_id))
     mp3 = to_mp3(raw, WORK / ("%s.mp3" % video_id))
     _, _, _, duration = probe_video(raw)
+    mp3_bytes = mp3.read_bytes()
+    mp3_size = len(mp3_bytes)
     result = api_upload(
         "sendAudio",
         {
@@ -323,13 +323,13 @@ def send_audio(chat_id, video_id):
         },
         "audio",
         "%s.mp3" % video_id,
-        mp3.read_bytes(),
+        mp3_bytes,
         "audio/mpeg",
     )
     shutil.rmtree(WORK, ignore_errors=True)
     if not result:
         raise RuntimeError("sendAudio failed")
-    log("audio sent: message_id=%s size=%d" % (result.get("message_id"), mp3.stat().st_size if mp3.exists() else -1))
+    log("audio sent: message_id=%s size=%d" % (result.get("message_id"), mp3_size))
     return result
 
 
@@ -428,6 +428,13 @@ def main():
         timeout=0,
         allowed_updates=["message", "callback_query"],
     ) or []
+
+    if not state.get("offset"):
+        # أول تشغيل: منعالجش الرسايل القديمة المتراكمة في تيليجرام، بنبدأ من آخر واحدة
+        if updates:
+            state["offset"] = updates[-1]["update_id"] + 1
+            changed = True
+        updates = []
 
     for update in updates[:MAX_PER_RUN]:
         state["offset"] = update["update_id"] + 1
