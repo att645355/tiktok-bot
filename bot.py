@@ -140,34 +140,30 @@ def http_get(url, timeout=120):
 
 
 def resolve_video_id(url):
-    """بيطلع رقم الفيديو من اللينك، ولو اللينك قصير (vm/vt) بيتابع التحويل."""
+    """بيطلع رقم الفيديو من اللينك، ولو اللينك قصير (vm/vt) بيسأل tikwm عنه."""
     match = ID_RE.search(url)
     if match:
         return match.group(1)
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": UA})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            final = r.geturl()
-            body = r.read(400000).decode("utf-8", "replace")
-        match = ID_RE.search(final)
-        if match:
-            return match.group(1)
-        for pattern in (r'"id":"(\d{8,25})"', r"video_id=(\d{8,25})", r'"aweme_id":"(\d{8,25})"'):
-            match = re.search(pattern, body)
-            if match:
-                return match.group(1)
+        data = tiktok_info_url(url)
+        video_id = str(data.get("id") or "")
+        return video_id if video_id.isdigit() else None
     except Exception as e:  # noqa: BLE001
         log("resolve failed for %s: %s" % (url, e))
     return None
 
 
-def tiktok_info(video_id):
-    """بيجيب بيانات الفيديو من tikwm (لينك الفيديو نفسه بدون علامة مائية)."""
-    target = "https://www.tiktok.com/@i/video/%s" % video_id
-    data = json.loads(http_get(TIKWM % urllib.parse.quote(target, safe=""), timeout=90))
+def tiktok_info_url(url):
+    """بيجيب بيانات الفيديو من tikwm من أي شكل لينك."""
+    data = json.loads(http_get(TIKWM % urllib.parse.quote(url, safe=""), timeout=90))
     if data.get("code") != 0 or not data.get("data"):
         raise RuntimeError("tikwm: %s" % (data.get("msg") or "no data"))
     return data["data"]
+
+
+def tiktok_info(video_id):
+    """بيجيب بيانات الفيديو من tikwm (لينك الفيديو نفسه بدون علامة مائية)."""
+    return tiktok_info_url("https://www.tiktok.com/@i/video/%s" % video_id)
 
 
 def download(url, path):
